@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#18181b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Mi Armario Inteligente</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f8fafc; color: #0f172a; margin: 0; padding-bottom: 84px; }
+    @media (min-width: 768px) { body { padding-bottom: 0; padding-left: 240px; } }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .body-zone { cursor: pointer; transition: all 0.2s ease; fill: #e2e8f0; stroke: #64748b; stroke-width: 2; }
+    .body-zone:hover { fill: #cbd5e1; }
+    .body-zone.active { fill: #18181b; stroke: #09090b; }
+  </style>
+</head>
+<body>
+
+  <!-- Desktop Sidebar -->
+  <aside class="hidden md:flex md:flex-col md:fixed md:inset-y-0 md:left-0 md:w-60 bg-white border-r border-slate-200 z-30">
+    <div class="p-5 border-b border-slate-100">
+      <h1 class="text-lg font-bold tracking-tight text-slate-900">Mi Armario IA</h1>
+      <p class="text-xs text-slate-500 mt-0.5">Inventario y Estilista Personal</p>
+    </div>
+    <nav class="flex-1 p-3 space-y-1" id="desktop-nav"></nav>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="max-w-3xl mx-auto p-4 md:p-6">
+
+    <!-- Diagnostic / Storage Banner (shown only if IndexedDB falls back to memory/localStorage) -->
+    <div id="storage-warning" class="hidden mb-4 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium"></div>
+
+    <!-- SECTION 1: ARMARIO -->
+    <section id="sec-armario" class="app-section space-y-4">
+      <header class="flex items-center justify-between">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">Armario</h2>
+          <p class="text-sm text-slate-500" id="armario-subtitle">0 prendas activas</p>
+        </div>
+      </header>
+
+      <!-- 3 Top Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 bg-slate-200/80 p-1 rounded-xl">
+        <button type="button" onclick="setArmarioSubtab('add')" id="subtab-add" class="py-2.5 px-2 rounded-lg text-sm font-semibold transition">Añadir prenda</button>
+        <button type="button" onclick="setArmarioSubtab('active')" id="subtab-active" class="py-2.5 px-2 rounded-lg text-sm font-semibold transition">Armario</button>
+        <button type="button" onclick="setArmarioSubtab('trastero')" id="subtab-trastero" class="py-2.5 px-2 rounded-lg text-sm font-semibold transition">Trastero</button>
+      </div>
+
+      <!-- SUBTAB: AÑADIR PRENDA -->
+      <div id="view-armario-add" class="hidden space-y-5">
+        <!-- Batch Upload Card -->
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="font-bold text-base text-slate-900">Subida exprés por lotes</h3>
+            <span class="text-xs font-medium bg-slate-100 text-slate-700 px-2.5 py-1 rounded-full">Varias fotos a la vez</span>
+          </div>
+          <p class="text-sm text-slate-600">Elige una categoría y selecciona varias fotos de golpe. Se crearán todas con su código correlativo para que luego rellenes detalles sin prisa.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Categoría del lote</label>
+              <select id="batch-category" class="w-full p-3 rounded-xl border border-slate-300 bg-white text-base"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Seleccionar fotos</label>
+              <label class="flex items-center justify-center w-full p-3 rounded-xl bg-slate-900 text-white font-semibold text-base cursor-pointer active:scale-[0.99] transition">
+                <span>Elegir fotos del móvil</span>
+                <input type="file" id="batch-files" accept="image/*" multiple class="hidden" onchange="handleBatchUpload(event)" />
+              </label>
+            </div>
+          </div>
+          <p id="batch-status" class="text-sm font-medium text-emerald-700 hidden"></p>
+        </div>
+
+        <!-- Single Item Form -->
+        <form onsubmit="handleSingleAdd(event)" class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <h3 class="font-bold text-base text-slate-900">Añadir prenda individual</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Categoría *</label>
+              <select id="add-cat" required class="w-full p-3 rounded-xl border border-slate-300 bg-white text-base"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Foto (opcional)</label>
+              <input type="file" id="add-photo" accept="image/*" class="w-full p-2.5 rounded-xl border border-slate-300 text-sm bg-slate-50" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Marca</label>
+              <input type="text" id="add-brand" placeholder="Ej. Nike, Zara, Carhartt..." class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Talla</label>
+              <input type="text" id="add-size" placeholder="Ej. L, XL, 42..." class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Color principal</label>
+              <input type="text" id="add-color" placeholder="Ej. Negro, Gris, Azul marino..." class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Precio (€)</label>
+              <input type="number" step="0.01" id="add-price" placeholder="0.00" class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Comentario / notas de ajuste</label>
+            <textarea id="add-notes" rows="2" placeholder="Ej. Talla un poco ancha, muy cómoda para entretiempo..." class="w-full p-3 rounded-xl border border-slate-300 text-base"></textarea>
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            <input type="checkbox" id="add-to-trastero" class="w-5 h-5 rounded accent-slate-900" onchange="document.getElementById('add-trastero-reason-box').classList.toggle('hidden', !this.checked)" />
+            <label for="add-to-trastero" class="text-sm font-medium text-slate-700">Enviar directamente al Trastero (segunda mano / descartar)</label>
+          </div>
+          <div id="add-trastero-reason-box" class="hidden">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Motivo (texto libre)</label>
+            <input type="text" id="add-trastero-reason" placeholder="Escribe el motivo que quieras..." class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+          </div>
+          <button type="submit" class="w-full py-3.5 rounded-xl bg-slate-900 text-white font-bold text-base active:scale-[0.99] transition">Guardar prenda</button>
+        </form>
+      </div>
+
+      <!-- SUBTAB: ARMARIO ACTIVO -->
+      <div id="view-armario-active" class="space-y-3">
+        <!-- Search & Filters -->
+        <div class="bg-white p-3 rounded-2xl border border-slate-200 space-y-2.5">
+          <input type="search" id="filter-search" oninput="renderArmarioGrid()" placeholder="Buscar por código (#SUD-001), marca, color o nota..." class="w-full p-3 rounded-xl border border-slate-300 text-base bg-slate-50 focus:bg-white" />
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <select id="filter-cat" onchange="renderArmarioGrid()" class="p-2.5 rounded-xl border border-slate-300 text-sm bg-white"></select>
+            <select id="filter-brand" onchange="renderArmarioGrid()" class="p-2.5 rounded-xl border border-slate-300 text-sm bg-white"></select>
+            <select id="filter-color" onchange="renderArmarioGrid()" class="p-2.5 rounded-xl border border-slate-300 text-sm bg-white"></select>
+            <select id="filter-sort" onchange="renderArmarioGrid()" class="p-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+              <option value="code-asc">Orden: Código A-Z</option>
+              <option value="code-desc">Orden: Código Z-A</option>
+              <option value="price-desc">Precio: Mayor a menor</option>
+              <option value="price-asc">Precio: Menor a mayor</option>
+              <option value="uses-desc">Más usadas</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Clean Grid: ONLY Photo & Code -->
+        <div id="armario-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+      </div>
+
+      <!-- SUBTAB: TRASTERO -->
+      <div id="view-armario-trastero" class="hidden space-y-3">
+        <div class="bg-amber-50 border border-amber-200 p-3 rounded-xl text-sm text-amber-900">
+          Prendas apartadas para segunda mano o descarte. No se usan en las recomendaciones diarias del estilista.
+        </div>
+        <div id="trastero-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: ESTILISTA IA -->
+    <section id="sec-estilista" class="app-section hidden space-y-3">
+      <header class="flex items-center justify-between">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">Estilista IA</h2>
+          <p class="text-sm text-slate-500">Consulta outfits, huecos o compara prendas con sus códigos</p>
+        </div>
+        <button type="button" onclick="clearChat()" class="text-xs font-semibold px-3 py-2 rounded-lg bg-slate-200 text-slate-700">Limpiar chat</button>
+      </header>
+
+      <!-- Quick Prompts -->
+      <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        <button type="button" onclick="quickPrompt('¿Qué me pongo hoy? Dame una combinación con mis prendas actuales y dime por qué encaja.')" class="shrink-0 text-xs font-semibold px-3 py-2 rounded-full bg-white border border-slate-300 text-slate-700">Outfit para hoy</button>
+        <button type="button" onclick="quickPrompt('Analiza mi armario completo y dime qué huecos tengo o qué prendas me vendría bien comprar.')" class="shrink-0 text-xs font-semibold px-3 py-2 rounded-full bg-white border border-slate-300 text-slate-700">Analizar huecos</button>
+        <button type="button" onclick="quickPrompt('Según mi cuerpo y preferencias, ¿qué cortes y largos de sudaderas y pantalones me favorecen más?')" class="shrink-0 text-xs font-semibold px-3 py-2 rounded-full bg-white border border-slate-300 text-slate-700">Guía de silueta</button>
+        <button type="button" onclick="quickPrompt('¿Qué colores predominan más en mi armario ahora mismo?')" class="shrink-0 text-xs font-semibold px-3 py-2 rounded-full bg-white border border-slate-300 text-slate-700">Mis colores</button>
+      </div>
+
+      <!-- Chat Feed -->
+      <div id="chat-messages" class="bg-white border border-slate-200 rounded-2xl p-4 min-h-[340px] max-h-[54vh] overflow-y-auto space-y-3"></div>
+
+      <!-- Chat Input -->
+      <form onsubmit="sendChatMessage(event)" class="bg-white border border-slate-200 rounded-2xl p-3 space-y-2 shadow-sm">
+        <div id="chat-img-preview" class="hidden flex items-center gap-2 bg-slate-100 p-2 rounded-xl">
+          <img id="chat-img-thumb" class="w-12 h-12 object-cover rounded-lg" />
+          <span class="text-xs text-slate-600 flex-1">Foto adjunta lista para analizar</span>
+          <button type="button" onclick="removeChatImage()" class="text-xs font-bold text-red-600 px-2 py-1">Quitar</button>
+        </div>
+        <textarea id="chat-input" rows="2" placeholder="Ej. ¿Combina #SUD-001 con #PT-002? o adjunta fotos y dime: ¿cuál me compro y dame porcentaje?" class="w-full p-2.5 rounded-xl border border-slate-300 text-base resize-none"></textarea>
+        <div class="flex items-center justify-between gap-2">
+          <label class="px-3.5 py-2.5 rounded-xl bg-slate-100 text-slate-800 font-semibold text-sm cursor-pointer">
+            + Foto
+            <input type="file" id="chat-file" accept="image/*" class="hidden" onchange="handleChatImage(event)" />
+          </label>
+          <button type="submit" id="chat-send-btn" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-900 text-white font-bold text-base">Consultar al estilista</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- SECTION 3: LISTA DE DESEOS -->
+    <section id="sec-deseos" class="app-section hidden space-y-4">
+      <header class="flex items-center justify-between">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">Lista de deseos</h2>
+          <p class="text-sm text-slate-500">Prendas fichadas y nivel de necesidad</p>
+        </div>
+        <button type="button" onclick="toggleWishForm()" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white font-semibold text-sm">+ Añadir deseo</button>
+      </header>
+
+      <!-- Add Wish Form -->
+      <form id="wish-form" onsubmit="handleAddWish(event)" class="hidden bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+        <h3 class="font-bold text-base">Nueva prenda en lista de deseos</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre / descripción *</label>
+            <input type="text" id="wish-name" required placeholder="Ej. Pantalón chándal corto gris" class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Categoría</label>
+            <select id="wish-cat" class="w-full p-3 rounded-xl border border-slate-300 text-base bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Marca</label>
+            <input type="text" id="wish-brand" placeholder="Ej. Nike, Uniqlo..." class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Talla prevista</label>
+            <input type="text" id="wish-size" placeholder="Ej. L" class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Precio (€)</label>
+            <input type="number" step="0.01" id="wish-price" placeholder="0.00" class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Urgencia / necesidad (1 a 5)</label>
+            <select id="wish-urgency" class="w-full p-3 rounded-xl border border-slate-300 text-base bg-white">
+              <option value="5">5 - Muy urgente</option>
+              <option value="4">4 - Alta</option>
+              <option value="3" selected>3 - Media</option>
+              <option value="2">2 - Baja</option>
+              <option value="1">1 - Capricho / sin prisa</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Enlace web (opcional)</label>
+            <input type="url" id="wish-link" placeholder="https://..." class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Captura / foto (opcional)</label>
+            <input type="file" id="wish-photo" accept="image/*" class="w-full p-2.5 rounded-xl border border-slate-300 text-sm bg-slate-50" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Comentarios</label>
+          <textarea id="wish-notes" rows="2" placeholder="Notas, combinaciones pensadas..." class="w-full p-3 rounded-xl border border-slate-300 text-base"></textarea>
+        </div>
+        <div class="flex gap-2">
+          <button type="submit" class="flex-1 py-3 rounded-xl bg-slate-900 text-white font-bold">Guardar deseo</button>
+          <button type="button" onclick="toggleWishForm()" class="px-4 py-3 rounded-xl bg-slate-200 text-slate-700 font-semibold">Cancelar</button>
+        </div>
+      </form>
+
+      <!-- Wish Filters -->
+      <div class="grid grid-cols-3 gap-2 bg-white p-3 rounded-2xl border border-slate-200">
+        <select id="wish-filter-brand" onchange="renderWishes()" class="p-2.5 rounded-xl border border-slate-300 text-sm bg-white"></select>
+        <select id="wish-filter-urgency" onchange="renderWishes()" class="p-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+          <option value="">Urgencia: Todas</option>
+          <option value="5">Urgencia 5</option>
+          <option value="4">Urgencia 4+</option>
+          <option value="3">Urgencia 3+</option>
+        </select>
+        <select id="wish-sort" onchange="renderWishes()" class="p-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+          <option value="urgency-desc">Más urgente primero</option>
+          <option value="price-asc">Precio: menor a mayor</option>
+          <option value="price-desc">Precio: mayor a menor</option>
+          <option value="brand-asc">Marca A-Z</option>
+        </select>
+      </div>
+
+      <div id="wishes-list" class="space-y-3"></div>
+    </section>
+
+    <!-- SECTION 4: MI PERFIL Y CUERPO -->
+    <section id="sec-perfil" class="app-section hidden space-y-4">
+      <header>
+        <h2 class="text-2xl font-bold text-slate-900">Mi Perfil y Cuerpo</h2>
+        <p class="text-sm text-slate-500">Medidas, preferencias y estadísticas de tu armario</p>
+      </header>
+
+      <!-- 3 Top Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 bg-slate-200/80 p-1 rounded-xl">
+        <button type="button" onclick="setPerfilSubtab('cuerpo')" id="ptab-cuerpo" class="py-2.5 px-2 rounded-lg text-sm font-semibold transition">Cuerpo</button>
+        <button type="button" onclick="setPerfilSubtab('reglas')" id="ptab-reglas" class="py-2.5 px-2 rounded-lg text-sm font-semibold transition">Reglas</button>
+        <button type="button" onclick="setPerfilSubtab('stats')" id="ptab-stats" class="py-2.5 px-2 rounded-lg text-sm font-semibold transition">Estadísticas</button>
+      </div>
+
+      <!-- SUBTAB: CUERPO Y MONIGOTE -->
+      <div id="view-perfil-cuerpo" class="bg-white p-4 rounded-2xl border border-slate-200 space-y-4">
+        <p class="text-sm text-slate-600">Toca una zona del monigote para anotar su medida y rellena tus datos generales a la derecha.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+          <!-- Interactive SVG Mannequin -->
+          <div class="flex flex-col items-center bg-slate-50 p-4 rounded-2xl border border-slate-200">
+            <svg viewBox="0 0 200 360" class="w-44 h-72">
+              <circle cx="100" cy="36" r="22" class="body-zone" data-zone="cuello_cabeza" onclick="selectBodyZone('cuello_cabeza', 'Cuello / Cabeza')" />
+              <rect x="48" y="66" width="104" height="24" rx="10" class="body-zone" data-zone="hombros" onclick="selectBodyZone('hombros', 'Hombros')" />
+              <rect x="58" y="92" width="84" height="44" rx="8" class="body-zone" data-zone="pecho" onclick="selectBodyZone('pecho', 'Pecho')" />
+              <rect x="26" y="72" width="18" height="105" rx="9" class="body-zone" data-zone="brazos" onclick="selectBodyZone('brazos', 'Largo de brazo')" />
+              <rect x="156" y="72" width="18" height="105" rx="9" class="body-zone" data-zone="brazos" onclick="selectBodyZone('brazos', 'Largo de brazo')" />
+              <rect x="62" y="138" width="76" height="40" rx="8" class="body-zone" data-zone="barriga" onclick="selectBodyZone('barriga', 'Barriga / Cintura')" />
+              <rect x="58" y="180" width="84" height="32" rx="8" class="body-zone" data-zone="cadera" onclick="selectBodyZone('cadera', 'Cadera')" />
+              <rect x="60" y="216" width="34" height="125" rx="12" class="body-zone" data-zone="piernas" onclick="selectBodyZone('piernas', 'Largo de pierna / Muslo')" />
+              <rect x="106" y="216" width="34" height="125" rx="12" class="body-zone" data-zone="piernas" onclick="selectBodyZone('piernas', 'Largo de pierna / Muslo')" />
+            </svg>
+            <span class="text-xs font-semibold text-slate-500 mt-1" id="selected-zone-label">Toca una parte del cuerpo</span>
+          </div>
+
+          <!-- Side Panel -->
+          <div class="space-y-3">
+            <div class="p-3 rounded-xl bg-slate-100 border border-slate-200 space-y-2">
+              <label class="block text-xs font-bold text-slate-800 uppercase" id="zone-input-title">Zona seleccionada: Hombros</label>
+              <input type="text" id="zone-measure-input" placeholder="Ej. 48 cm o ancho normal" class="w-full p-2.5 rounded-xl border border-slate-300 bg-white text-base" onchange="saveZoneMeasure()" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Altura (cm)</label>
+              <input type="number" id="prof-height" placeholder="Ej. 178" class="w-full p-2.5 rounded-xl border border-slate-300 text-base" onchange="saveProfile()" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Peso (kg)</label>
+              <input type="number" id="prof-weight" placeholder="Ej. 76" class="w-full p-2.5 rounded-xl border border-slate-300 text-base" onchange="saveProfile()" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Complexión</label>
+              <select id="prof-build" class="w-full p-2.5 rounded-xl border border-slate-300 text-base bg-white" onchange="saveProfile()">
+                <option value="">Seleccionar...</option>
+                <option value="Delgada">Delgada</option>
+                <option value="Atlética">Atlética</option>
+                <option value="Media / Normal">Media / Normal</option>
+                <option value="Ancha / Corpuleta">Ancha / Corpulenta</option>
+                <option value="Con algo de barriga">Con algo de barriga</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Proporciones / observaciones</label>
+              <input type="text" id="prof-proportions" placeholder="Ej. Torso largo, hombros anchos..." class="w-full p-2.5 rounded-xl border border-slate-300 text-base" onchange="saveProfile()" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBTAB: REGLAS Y PREFERENCIAS -->
+      <div id="view-perfil-reglas" class="hidden bg-white p-4 rounded-2xl border border-slate-200 space-y-4">
+        <div>
+          <label class="block text-sm font-bold text-slate-800 mb-1">Reglas o manías de estilo</label>
+          <p class="text-xs text-slate-500 mb-2">El estilista las respetará siempre sin que tengas que repetirlas.</p>
+          <textarea id="prof-rules" rows="3" placeholder="Ej. No me gusta ir demasiado formal, prefiero prendas cómodas y tonos fáciles de combinar..." class="w-full p-3 rounded-xl border border-slate-300 text-base" onchange="saveProfile()"></textarea>
+        </div>
+        <div>
+          <label class="block text-sm font-bold text-slate-800 mb-1">Preferencias de ajuste y comodidad</label>
+          <textarea id="prof-fit" rows="3" placeholder="Ej. Sudaderas algo holgadas pero no excesivamente largas, pantalones rectos que no aprieten..." class="w-full p-3 rounded-xl border border-slate-300 text-base" onchange="saveProfile()"></textarea>
+        </div>
+      </div>
+
+      <!-- SUBTAB: ESTADÍSTICAS -->
+      <div id="view-perfil-stats" class="hidden space-y-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-bold text-base text-slate-900">Desglose de tu armario</h3>
+            <select id="stats-filter-cat" onchange="renderCharts()" class="p-2 rounded-xl border border-slate-300 text-sm bg-white"></select>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="p-3 bg-slate-50 rounded-xl">
+              <h4 class="text-xs font-bold uppercase text-slate-500 mb-2">Distribución por categoría</h4>
+              <canvas id="chart-categories"></canvas>
+            </div>
+            <div class="p-3 bg-slate-50 rounded-xl">
+              <h4 class="text-xs font-bold uppercase text-slate-500 mb-2">Colores (según filtro)</h4>
+              <canvas id="chart-colors"></canvas>
+            </div>
+            <div class="p-3 bg-slate-50 rounded-xl sm:col-span-2">
+              <h4 class="text-xs font-bold uppercase text-slate-500 mb-2">Prendas por marca</h4>
+              <canvas id="chart-brands"></canvas>
+            </div>
+          </div>
+          <div id="stats-summary-boxes" class="grid grid-cols-3 gap-2 pt-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: MIS OUTFITS -->
+    <section id="sec-outfits" class="app-section hidden space-y-4">
+      <header class="flex items-center justify-between">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900">Mis Outfits</h2>
+          <p class="text-sm text-slate-500">Ranking ordenado por tu valoración en estrellas</p>
+        </div>
+        <button type="button" onclick="toggleOutfitForm()" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white font-semibold text-sm">+ Registrar outfit</button>
+      </header>
+
+      <form id="outfit-form" onsubmit="handleAddOutfit(event)" class="hidden bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+        <h3 class="font-bold text-base">Guardar y valorar un outfit</h3>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Códigos de prendas (separados por coma)</label>
+          <input type="text" id="out-codes" required placeholder="Ej. #SUD-001, #PT-002, #ZAP-001" class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Valoración (1 a 5 estrellas)</label>
+          <select id="out-stars" class="w-full p-3 rounded-xl border border-slate-300 text-base bg-white">
+            <option value="5">★★★★★ (5 estrellas - Top)</option>
+            <option value="4">★★★★☆ (4 estrellas - Muy bien)</option>
+            <option value="3">★★★☆☆ (3 estrellas - Normal)</option>
+            <option value="2">★★☆☆☆ (2 estrellas - Flojo)</option>
+            <option value="1">★☆☆☆☆ (1 estrella - No repetir)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tu opinión / cómo te sentiste</label>
+          <input type="text" id="out-note" placeholder="Ej. Súper cómodo para salir a cenar..." class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Valoración original de la IA (opcional)</label>
+          <textarea id="out-ai-review" rows="2" placeholder="Se rellena solo si lo guardas desde el chat del Estilista..." class="w-full p-3 rounded-xl border border-slate-300 text-base"></textarea>
+        </div>
+        <div class="flex gap-2">
+          <button type="submit" class="flex-1 py-3 rounded-xl bg-slate-900 text-white font-bold">Guardar en ranking</button>
+          <button type="button" onclick="toggleOutfitForm()" class="px-4 py-3 rounded-xl bg-slate-200 text-slate-700 font-semibold">Cancelar</button>
+        </div>
+      </form>
+
+      <div id="outfits-ranking" class="space-y-3"></div>
+    </section>
+
+    <!-- SECTION 6: AJUSTES Y DATOS -->
+    <section id="sec-ajustes" class="app-section hidden space-y-4">
+      <header>
+        <h2 class="text-2xl font-bold text-slate-900">Ajustes y Datos</h2>
+        <p class="text-sm text-slate-500">Base de datos local, clave de IA y copias de seguridad</p>
+      </header>
+
+      <!-- DB Status -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="font-bold text-base text-slate-900">Estado de la base de datos</h3>
+          <p class="text-sm text-slate-500" id="db-status-text">Conectada (Almacenamiento local IndexedDB)</p>
+        </div>
+        <span id="db-dot" class="w-3.5 h-3.5 rounded-full bg-emerald-500"></span>
+      </div>
+
+      <!-- AI API Key -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+        <h3 class="font-bold text-base text-slate-900">Clave de IA (Gemini API Key)</h3>
+        <p class="text-xs text-slate-500">Se guarda solo en tu dispositivo. No uses tu contraseña de Gmail aquí.</p>
+        <input type="password" id="settings-api-key" placeholder="Pega aquí tu API Key (AIza...)" class="w-full p-3 rounded-xl border border-slate-300 text-base" />
+        <button type="button" onclick="saveApiKey()" class="w-full py-3 rounded-xl bg-slate-900 text-white font-bold text-base">Guardar clave de IA</button>
+        <p id="api-key-status" class="text-sm font-medium text-emerald-700 hidden"></p>
+      </div>
+
+      <!-- Backup & Export -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+        <h3 class="font-bold text-base text-slate-900">Copias de seguridad y exportación</h3>
+        <button type="button" onclick="exportBackupJSON()" class="w-full py-3 rounded-xl bg-slate-800 text-white font-semibold text-base">Descargar copia de seguridad (JSON)</button>
+        <label class="block w-full py-3 rounded-xl bg-slate-100 border border-slate-300 text-center text-slate-800 font-semibold text-base cursor-pointer">
+          Restaurar copia de seguridad (JSON)
+          <input type="file" accept=".json" class="hidden" onchange="importBackupJSON(event)" />
+        </label>
+        <button type="button" onclick="copySummaryForChat()" class="w-full py-3 rounded-xl bg-emerald-700 text-white font-semibold text-base">Copiar resumen de mi armario y perfil</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Item Detail Modal -->
+  <div id="item-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto space-y-4">
+      <div class="flex items-center justify-between">
+        <span id="modal-code" class="text-lg font-extrabold px-3 py-1 rounded-lg bg-slate-900 text-white"></span>
+        <button type="button" onclick="closeItemModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-bold">Cerrar</button>
+      </div>
+      <div id="modal-img-wrap" class="w-full h-56 bg-slate-100 rounded-2xl overflow-hidden flex items-center justify-center"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-500">Marca</label>
+          <input type="text" id="modal-brand" class="w-full p-2.5 rounded-xl border border-slate-300 text-base" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500">Talla</label>
+          <input type="text" id="modal-size" class="w-full p-2.5 rounded-xl border border-slate-300 text-base" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500">Color</label>
+          <input type="text" id="modal-color" class="w-full p-2.5 rounded-xl border border-slate-300 text-base" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-500">Precio (€)</label>
+          <input type="number" step="0.01" id="modal-price" class="w-full p-2.5 rounded-xl border border-slate-300 text-base" />
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-500">Cambiar foto</label>
+        <input type="file" id="modal-new-photo" accept="image/*" class="w-full p-2 rounded-xl border border-slate-300 text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-500">Comentario / ajuste</label>
+        <textarea id="modal-notes" rows="2" class="w-full p-2.5 rounded-xl border border-slate-300 text-base"></textarea>
+      </div>
+      <div id="modal-trastero-box" class="space-y-1">
+        <label class="block text-xs font-semibold text-slate-500">Motivo de Trastero (si está apartada)</label>
+        <input type="text" id="modal-trastero-reason" placeholder="Ej. Me queda pequeña, para vender..." class="w-full p-2.5 rounded-xl border border-slate-300 text-base" />
+      </div>
+      <div class="flex flex-wrap gap-2 pt-2">
+        <button type="button" onclick="saveModalItem()" class="flex-1 py-3 rounded-xl bg-slate-900 text-white font-bold">Guardar cambios</button>
+        <button type="button" id="modal-toggle-trastero-btn" onclick="toggleModalTrastero()" class="py-3 px-4 rounded-xl bg-amber-100 text-amber-900 font-semibold"></button>
+        <button type="button" onclick="deleteModalItem()" class="py-3 px-4 rounded-xl bg-red-100 text-red-700 font-semibold">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 grid grid-cols-6 z-40" id="mobile-nav"></nav>
+
+  <script>
+    const CATEGORIES = [
+      { prefix: 'SUD', name: 'Sudaderas' },
+      { prefix: 'PT', name: 'Pantalones' },
+      { prefix: 'PTC', name: 'Pantalones cortos' },
+      { prefix: 'CMC', name: 'Camisetas manga corta' },
+      { prefix: 'CML', name: 'Camisetas manga larga' },
+      { prefix: 'POL', name: 'Polos' },
+      { prefix: 'CAM', name: 'Camisas' },
+      { prefix: 'JER', name: 'Jerséis' },
+      { prefix: 'CHA', name: 'Chaquetas' },
+      { prefix: 'ABR', name: 'Abrigos' },
+      { prefix: 'ZAP', name: 'Zapatillas / Calzado' },
+      { prefix: 'COM', name: 'Complementos' }
+    ];
+
+    const NAV_ITEMS = [
+      { id: 'armario', label: 'Armario', icon: '👕' },
+      { id: 'estilista', label: 'Estilista', icon: '✨' },
+      { id: 'deseos', label: 'Deseos', icon: '🛍️' },
+      { id: 'perfil', label: 'Perfil', icon: '🧍' },
+      { id: 'outfits', label: 'Outfits', icon: '⭐' },
+      { id: 'ajustes', label: 'Ajustes', icon: '⚙️' }
+    ];
+
+    let state = {
+      items: [],
+      wishes: [],
+      outfits: [],
+      chat: [],
+      profile: {
+        height: '', weight: '', build: '', proportions: '',
+        rules: '', fit: '', zones: {}
+      },
+      apiKey: ''
+    };
+
+    let currentSection = 'armario';
+    let armarioSubtab = 'active';
+    let perfilSubtab = 'cuerpo';
+    let selectedZone = 'hombros';
+    let editingItemId = null;
+    let pendingChatImage = null;
+    let charts = {};
+    let storageMode = 'indexeddb';
+
+    function makeId() {
+      try {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return window.crypto.randomUUID();
+        }
+      } catch (e) {}
+      return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    }
+
+    function escapeHTML(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showStorageWarning(msg) {
+      const el = document.getElementById('storage-warning');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    // IndexedDB with safe fallback
+    const DB_NAME = 'SmartWardrobeDB_v1';
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) {
+          reject(new Error('IndexedDB no disponible'));
+          return;
+        }
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('appState')) db.createObjectStore('appState');
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('Error abriendo IndexedDB'));
+      });
+    }
+
+    async function persistState() {
+      try {
+        const db = await openDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('appState', 'readwrite');
+          tx.objectStore('appState').put(state, 'main');
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        storageMode = 'indexeddb';
+      } catch (e) {
+        storageMode = 'memory';
+        try {
+          const lightState = { ...state, items: state.items.map(i => ({ ...i, photo: '' })) };
+          localStorage.setItem('smart_wardrobe_fallback', JSON.stringify(lightState));
+        } catch (e2) {}
+        showStorageWarning('Aviso: el almacenamiento IndexedDB no está disponible en este contexto. Usa la copia JSON en Ajustes para no perder datos.');
+      }
+      updateDbStatusUI();
+    }
+
+    async function loadState() {
+      try {
+        const db = await openDB();
+        const saved = await new Promise((resolve, reject) => {
+          const tx = db.transaction('appState', 'readonly');
+          const req = tx.objectStore('appState').get('main');
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        if (saved && typeof saved === 'object') {
+          state = {
+            ...state,
+            ...saved,
+            profile: { ...state.profile, ...(saved.profile || {}) }
+          };
+        }
+        storageMode = 'indexeddb';
+      } catch (e) {
+        storageMode = 'memory';
+        try {
+          const raw = localStorage.getItem('smart_wardrobe_fallback');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            state = { ...state, ...parsed, profile: { ...state.profile, ...(parsed.profile || {}) } };
+          }
+        } catch (e2) {}
+        showStorageWarning('Aviso: modo de compatibilidad activo (sin IndexedDB). Haz copias JSON desde Ajustes.');
+      }
+      updateDbStatusUI();
+    }
+
+    function updateDbStatusUI() {
+      const txt = document.getElementById('db-status-text');
+      const dot = document.getElementById('db-dot');
+      if (!txt || !dot) return;
+      if (storageMode === 'indexeddb') {
+        txt.textContent = 'Conectada (Almacenamiento local IndexedDB)';
+        dot.className = 'w-3.5 h-3.5 rounded-full bg-emerald-500';
+      } else {
+        txt.textContent = 'Modo compatibilidad (sin IndexedDB)';
+        dot.className = 'w-3.5 h-3.5 rounded-full bg-amber-500';
+      }
+    }
+
+    // Image Compression
+    function compressImage(file, maxDim = 900, quality = 0.78) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+              else { w = Math.round(w * maxDim / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (ctx) ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.onerror = () => resolve('');
+          img.src = e.target.result;
+        };
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Code Generator
+    function generateNextCode(prefix) {
+      const existing = state.items
+        .filter(i => i.prefix === prefix)
+        .map(i => parseInt((i.code || '').split('-')[1] || '0', 10))
+        .filter(n => !Number.isNaN(n));
+      const nextNum = (existing.length ? Math.max(...existing) : 0) + 1;
+      return '#' + prefix + '-' + String(nextNum).padStart(3, '0');
+    }
+
+    // Navigation
+    function renderNav() {
+      const mobile = document.getElementById('mobile-nav');
+      const desktop = document.getElementById('desktop-nav');
+      if (mobile) {
+        mobile.innerHTML = NAV_ITEMS.map(n =>
+          '<button type="button" onclick="switchSection('' + n.id + '')" class="flex flex-col items-center justify-center py-2 text-xs font-semibold ' + (currentSection === n.id ? 'text-slate-950 bg-slate-100' : 'text-slate-400') + '">' +
+          '<span class="text-lg leading-none mb-1">' + n.icon + '</span>' +
+          '<span>' + n.label + '</span></button>'
+        ).join('');
+      }
+      if (desktop) {
+        desktop.innerHTML = NAV_ITEMS.map(n =>
+          '<button type="button" onclick="switchSection('' + n.id + '')" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition ' + (currentSection === n.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100') + '">' +
+          '<span class="text-base">' + n.icon + '</span>' +
+          '<span>' + n.label + '</span></button>'
+        ).join('');
+      }
+    }
+
+    function switchSection(id) {
+      currentSection = id;
+      document.querySelectorAll('.app-section').forEach(s => s.classList.add('hidden'));
+      const target = document.getElementById('sec-' + id);
+      if (target) target.classList.remove('hidden');
+      renderNav();
+      if (id === 'armario') renderArmarioGrid();
+      if (id === 'estilista') renderChat();
+      if (id === 'deseos') renderWishes();
+      if (id === 'perfil') { loadProfileUI(); if (perfilSubtab === 'stats') renderCharts(); }
+      if (id === 'outfits') renderOutfits();
+      if (id === 'ajustes') {
+        const keyInput = document.getElementById('settings-api-key');
+        if (keyInput) keyInput.value = state.apiKey || '';
+      }
+    }
+
+    // Armario Subtabs
+    function setArmarioSubtab(tab) {
+      armarioSubtab = tab;
+      ['add', 'active', 'trastero'].forEach(t => {
+        const btn = document.getElementById('subtab-' + t);
+        const view = document.getElementById('view-armario-' + t);
+        if (!btn || !view) return;
+        if (t === tab) {
+          btn.className = 'py-2.5 px-2 rounded-lg text-sm font-bold bg-slate-900 text-white shadow-sm transition';
+          view.classList.remove('hidden');
+        } else {
+          btn.className = 'py-2.5 px-2 rounded-lg text-sm font-semibold text-slate-500 transition';
+          view.classList.add('hidden');
+        }
+      });
+      if (tab === 'active' || tab === 'trastero') renderArmarioGrid();
+    }
+
+    // Populate Category Selects
+    function initCategorySelects() {
+      const opts = CATEGORIES.map(c => '<option value="' + c.prefix + '">' + c.name + ' (#' + c.prefix + ')</option>').join('');
+      const ids = ['batch-category', 'add-cat', 'wish-cat'];
+      ids.forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = opts; });
+      const fCat = document.getElementById('filter-cat');
+      if (fCat) fCat.innerHTML = '<option value="">Categoría: Todas</option>' + opts;
+      const sCat = document.getElementById('stats-filter-cat');
+      if (sCat) sCat.innerHTML = '<option value="">Todo el armario</option>' + opts;
+    }
+
+    // Batch Upload
+    async function handleBatchUpload(e) {
+      const files = Array.from((e.target && e.target.files) || []);
+      if (!files.length) return;
+      const prefix = document.getElementById('batch-category').value;
+      const status = document.getElementById('batch-status');
+      status.textContent = 'Procesando ' + files.length + ' fotos...';
+      status.classList.remove('hidden');
+
+      for (const f of files) {
+        const photo = await compressImage(f);
+        const code = generateNextCode(prefix);
+        state.items.push({
+          id: makeId(),
+          code: code,
+          prefix: prefix,
+          photo: photo,
+          brand: '', size: '', color: '', price: 0,
+          notes: '', uses: 0, inTrastero: false, trasteroReason: '',
+          createdAt: Date.now()
+        });
+      }
+      await persistState();
+      status.textContent = '¡Listo! Se han añadido ' + files.length + ' prendas de tipo #' + prefix + '.';
+      e.target.value = '';
+      renderArmarioGrid();
+    }
+
+    // Single Add
+    async function handleSingleAdd(e) {
+      e.preventDefault();
+      const prefix = document.getElementById('add-cat').value;
+      const file = document.getElementById('add-photo').files[0];
+      const photo = file ? await compressImage(file) : '';
+      const inTrastero = document.getElementById('add-to-trastero').checked;
+      state.items.push({
+        id: makeId(),
+        code: generateNextCode(prefix),
+        prefix: prefix,
+        photo: photo,
+        brand: document.getElementById('add-brand').value.trim(),
+        size: document.getElementById('add-size').value.trim(),
+        color: document.getElementById('add-color').value.trim(),
+        price: parseFloat(document.getElementById('add-price').value) || 0,
+        notes: document.getElementById('add-notes').value.trim(),
+        uses: 0,
+        inTrastero: inTrastero,
+        trasteroReason: inTrastero ? document.getElementById('add-trastero-reason').value.trim() : '',
+        createdAt: Date.now()
+      });
+      await persistState();
+      e.target.reset();
+      document.getElementById('add-trastero-reason-box').classList.add('hidden');
+      setArmarioSubtab(inTrastero ? 'trastero' : 'active');
+    }
+
+    // Render Armario & Trastero
+    function renderArmarioGrid() {
+      const activeItems = state.items.filter(i => !i.inTrastero);
+      const trasteroItems = state.items.filter(i => i.inTrastero);
+      const sub = document.getElementById('armario-subtitle');
+      if (sub) sub.textContent = activeItems.length + ' prendas activas · ' + trasteroItems.length + ' en trastero';
+
+      const brandSel = document.getElementById('filter-brand');
+      const curBrand = brandSel ? brandSel.value : '';
+      const brandCounts = {};
+      activeItems.forEach(i => { if (i.brand) brandCounts[i.brand] = (brandCounts[i.brand] || 0) + 1; });
+      if (brandSel) {
+        brandSel.innerHTML = '<option value="">Marca: Todas</option>' + Object.entries(brandCounts)
+          .sort((a, b) => b[1] - a[1])
+          .map(([b, c]) => '<option value="' + escapeHTML(b) + '">' + escapeHTML(b) + ' (' + c + ')</option>').join('');
+        brandSel.value = curBrand;
+      }
+
+      const colorSel = document.getElementById('filter-color');
+      const curColor = colorSel ? colorSel.value : '';
+      const colors = [...new Set(activeItems.map(i => i.color).filter(Boolean))];
+      if (colorSel) {
+        colorSel.innerHTML = '<option value="">Color: Todos</option>' + colors.map(c => '<option value="' + escapeHTML(c) + '">' + escapeHTML(c) + '</option>').join('');
+        colorSel.value = curColor;
+      }
+
+      const q = (document.getElementById('filter-search')?.value || '').toLowerCase().trim();
+      const fCat = document.getElementById('filter-cat')?.value || '';
+      const fBrand = brandSel ? brandSel.value : '';
+      const fColor = colorSel ? colorSel.value : '';
+      const sort = document.getElementById('filter-sort')?.value || 'code-asc';
+
+      let filtered = activeItems.filter(i => {
+        if (fCat && i.prefix !== fCat) return false;
+        if (fBrand && i.brand !== fBrand) return false;
+        if (fColor && i.color !== fColor) return false;
+        if (q && ![i.code, i.brand, i.color, i.notes, i.size].join(' ').toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (sort === 'code-desc') return b.code.localeCompare(a.code);
+        if (sort === 'price-desc') return (b.price || 0) - (a.price || 0);
+        if (sort === 'price-asc') return (a.price || 0) - (b.price || 0);
+        if (sort === 'uses-desc') return (b.uses || 0) - (a.uses || 0);
+        return a.code.localeCompare(b.code);
+      });
+
+      const cardHTML = (item) =>
+        '<div onclick="openItemModal('' + item.id + '')" class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm cursor-pointer active:scale-[0.98] transition">' +
+        '<div class="aspect-square bg-slate-100 flex items-center justify-center overflow-hidden">' +
+        (item.photo ? '<img src="' + item.photo + '" class="w-full h-full object-cover" />' : '<span class="text-3xl text-slate-300">👕</span>') +
+        '</div><div class="p-2.5 text-center"><span class="font-extrabold text-sm tracking-wide text-slate-900">' + escapeHTML(item.code) + '</span></div></div>';
+
+      const grid = document.getElementById('armario-grid');
+      if (grid) {
+        grid.innerHTML = filtered.length
+          ? filtered.map(cardHTML).join('')
+          : '<p class="col-span-full text-center text-slate-400 py-8">No hay prendas que coincidan.</p>';
+      }
+
+      const tGrid = document.getElementById('trastero-grid');
+      if (tGrid) {
+        tGrid.innerHTML = trasteroItems.length
+          ? trasteroItems.map(cardHTML).join('')
+          : '<p class="col-span-full text-center text-slate-400 py-8">El trastero está vacío.</p>';
+      }
+    }
+
+    // Item Modal
+    function openItemModal(id) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      editingItemId = id;
+      document.getElementById('modal-code').textContent = item.code;
+      document.getElementById('modal-img-wrap').innerHTML = item.photo
+        ? '<img src="' + item.photo + '" class="w-full h-full object-contain" />'
+        : '<span class="text-slate-400 text-sm">Sin foto</span>';
+      document.getElementById('modal-brand').value = item.brand || '';
+      document.getElementById('modal-size').value = item.size || '';
+      document.getElementById('modal-color').value = item.color || '';
+      document.getElementById('modal-price').value = item.price || '';
+      document.getElementById('modal-notes').value = item.notes || '';
+      document.getElementById('modal-trastero-reason').value = item.trasteroReason || '';
+      document.getElementById('modal-toggle-trastero-btn').textContent = item.inTrastero ? 'Devolver al Armario' : 'Mover a Trastero';
+      document.getElementById('item-modal').classList.remove('hidden');
+    }
+
+    function closeItemModal() {
+      editingItemId = null;
+      document.getElementById('modal-new-photo').value = '';
+      document.getElementById('item-modal').classList.add('hidden');
+    }
+
+    async function saveModalItem() {
+      const item = state.items.find(i => i.id === editingItemId);
+      if (!item) return;
+      item.brand = document.getElementById('modal-brand').value.trim();
+      item.size = document.getElementById('modal-size').value.trim();
+      item.color = document.getElementById('modal-color').value.trim();
+      item.price = parseFloat(document.getElementById('modal-price').value) || 0;
+      item.notes = document.getElementById('modal-notes').value.trim();
+      item.trasteroReason = document.getElementById('modal-trastero-reason').value.trim();
+      const newFile = document.getElementById('modal-new-photo').files[0];
+      if (newFile) item.photo = await compressImage(newFile);
+      await persistState();
+      closeItemModal();
+      renderArmarioGrid();
+    }
+
+    async function toggleModalTrastero() {
+      const item = state.items.find(i => i.id === editingItemId);
+      if (!item) return;
+      item.inTrastero = !item.inTrastero;
+      item.trasteroReason = document.getElementById('modal-trastero-reason').value.trim();
+      await persistState();
+      closeItemModal();
+      renderArmarioGrid();
+    }
+
+    async function deleteModalItem() {
+      if (!confirm('¿Eliminar esta prenda definitivamente?')) return;
+      state.items = state.items.filter(i => i.id !== editingItemId);
+      await persistState();
+      closeItemModal();
+      renderArmarioGrid();
+    }
+
+    // Estilista IA Chat
+    function quickPrompt(text) {
+      document.getElementById('chat-input').value = text;
+    }
+
+    async function handleChatImage(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      pendingChatImage = await compressImage(file, 800, 0.8);
+      document.getElementById('chat-img-thumb').src = pendingChatImage;
+      document.getElementById('chat-img-preview').classList.remove('hidden');
+    }
+
+    function removeChatImage() {
+      pendingChatImage = null;
+      document.getElementById('chat-file').value = '';
+      document.getElementById('chat-img-preview').classList.add('hidden');
+    }
+
+    function buildWardrobeContext() {
+      const active = state.items.filter(i => !i.inTrastero);
+      const catalog = active.map(i =>
+        i.code + ' (' + i.prefix + '): marca=' + (i.brand || 'N/A') +
+        ', talla=' + (i.size || 'N/A') + ', color=' + (i.color || 'N/A') +
+        ', precio=' + (i.price || 0) + '€, notas="' + (i.notes || '') + '"'
+      ).join('
+');
+      const p = state.profile || {};
+      const zones = Object.entries(p.zones || {}).filter(([, v]) => v).map(([k, v]) => k + ': ' + v).join(', ');
+      return [
+        'Eres un estilista personal honesto, directo y crítico cuando se te pide evaluar compras o combinaciones.',
+        'PERFIL DEL USUARIO: Altura=' + (p.height || '?') + 'cm, Peso=' + (p.weight || '?') + 'kg, Complexión=' + (p.build || '?') + ', Proporciones=' + (p.proportions || '?') + ', Medidas=' + (zones || 'N/A') + '.',
+        'REGLAS Y MANÍAS: ' + (p.rules || 'Ninguna especificada') + '.',
+        'PREFERENCIAS DE AJUSTE: ' + (p.fit || 'Ninguna especificada') + '.',
+        'ARMARIO ACTIVO (' + active.length + ' prendas):',
+        catalog || 'Aún no hay prendas subidas.',
+        'Cuando menciones prendas del usuario, usa siempre sus códigos exactos (ej. #SUD-001).'
+      ].join('
+');
+    }
+
+    async function sendChatMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text && !pendingChatImage) return;
+
+      if (!state.apiKey) {
+        alert('Primero pega tu clave API de Gemini en Ajustes y Datos.');
+        switchSection('ajustes');
+        return;
+      }
+
+      const userMsg = { role: 'user', text: text, image: pendingChatImage };
+      state.chat.push(userMsg);
+      input.value = '';
+      const imgToSend = pendingChatImage;
+      removeChatImage();
+      renderChat();
+
+      const btn = document.getElementById('chat-send-btn');
+      btn.disabled = true;
+      btn.textContent = 'Pensando...';
+
+      try {
+        const parts = [{ text: buildWardrobeContext() + '
+
+CONSULTA DEL USUARIO:
+' + text }];
+        if (imgToSend && imgToSend.indexOf(',') > -1) {
+          parts.push({ inline_data: { mime_type: 'image/jpeg', data: imgToSend.split(',')[1] } });
+        }
+        const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(state.apiKey), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: parts }] })
+        });
+        const data = await res.json();
+        const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || data?.error?.message || 'No se recibió respuesta.';
+        state.chat.push({ role: 'ai', text: reply });
+        await persistState();
+      } catch (err) {
+        state.chat.push({ role: 'ai', text: 'Error de conexión con la API: ' + err.message });
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Consultar al estilista';
+        renderChat();
+      }
+    }
+
+    function renderChat() {
+      const box = document.getElementById('chat-messages');
+      if (!state.chat.length) {
+        box.innerHTML = '<p class="text-sm text-slate-400 text-center py-10">Pregúntame qué ponerte hoy, qué te falta en el armario o súbeme fotos de ropa para analizarla.</p>';
+        return;
+      }
+      box.innerHTML = state.chat.map((m, idx) =>
+        '<div class="p-3 rounded-2xl ' + (m.role === 'user' ? 'bg-slate-900 text-white ml-8' : 'bg-slate-100 text-slate-900 mr-4') + ' space-y-2">' +
+        (m.image ? '<img src="' + m.image + '" class="w-32 h-32 object-cover rounded-xl" />' : '') +
+        '<div class="text-sm whitespace-pre-wrap leading-relaxed">' + escapeHTML(m.text) + '</div>' +
+        (m.role === 'ai' ? '<div class="flex gap-2 pt-1"><button type="button" onclick="saveAiAsOutfit(' + idx + ')" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-700">+ Guardar en Outfits</button><button type="button" onclick="saveAiAsWish(' + idx + ')" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-700">+ Añadir a Deseos</button></div>' : '') +
+        '</div>'
+      ).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function clearChat() {
+      state.chat = [];
+      await persistState();
+      renderChat();
+    }
+
+    function saveAiAsOutfit(idx) {
+      const aiText = state.chat[idx]?.text || '';
+      const codes = (aiText.match(/#[A-Z]{2,4}-\d{3}/g) || []).join(', ');
+      switchSection('outfits');
+      document.getElementById('outfit-form').classList.remove('hidden');
+      document.getElementById('out-codes').value = codes;
+      document.getElementById('out-ai-review').value = aiText;
+    }
+
+    function saveAiAsWish(idx) {
+      const aiText = state.chat[idx]?.text || '';
+      switchSection('deseos');
+      document.getElementById('wish-form').classList.remove('hidden');
+      document.getElementById('wish-notes').value = aiText.slice(0, 300);
+    }
+
+    // Lista de Deseos
+    function toggleWishForm() {
+      document.getElementById('wish-form').classList.toggle('hidden');
+    }
+
+    async function handleAddWish(e) {
+      e.preventDefault();
+      const file = document.getElementById('wish-photo').files[0];
+      const photo = file ? await compressImage(file) : '';
+      state.wishes.push({
+        id: makeId(),
+        name: document.getElementById('wish-name').value.trim(),
+        prefix: document.getElementById('wish-cat').value,
+        brand: document.getElementById('wish-brand').value.trim(),
+        size: document.getElementById('wish-size').value.trim(),
+        price: parseFloat(document.getElementById('wish-price').value) || 0,
+        urgency: parseInt(document.getElementById('wish-urgency').value, 10),
+        link: document.getElementById('wish-link').value.trim(),
+        notes: document.getElementById('wish-notes').value.trim(),
+        photo: photo
+      });
+      await persistState();
+      e.target.reset();
+      toggleWishForm();
+      renderWishes();
+    }
+
+    function renderWishes() {
+      const brandSel = document.getElementById('wish-filter-brand');
+      const curB = brandSel ? brandSel.value : '';
+      const brands = [...new Set(state.wishes.map(w => w.brand).filter(Boolean))];
+      if (brandSel) {
+        brandSel.innerHTML = '<option value="">Marca: Todas</option>' + brands.map(b => '<option value="' + escapeHTML(b) + '">' + escapeHTML(b) + '</option>').join('');
+        brandSel.value = curB;
+      }
+
+      const minUrg = parseInt(document.getElementById('wish-filter-urgency')?.value || '0', 10);
+      const sort = document.getElementById('wish-sort')?.value || 'urgency-desc';
+
+      let list = state.wishes.filter(w => {
+        if (curB && w.brand !== curB) return false;
+        if (minUrg && w.urgency < minUrg) return false;
+        return true;
+      });
+
+      list.sort((a, b) => {
+        if (sort === 'price-asc') return (a.price || 0) - (b.price || 0);
+        if (sort === 'price-desc') return (b.price || 0) - (a.price || 0);
+        if (sort === 'brand-asc') return (a.brand || '').localeCompare(b.brand || '');
+        return b.urgency - a.urgency;
+      });
+
+      document.getElementById('wishes-list').innerHTML = list.length ? list.map(w =>
+        '<div class="bg-white p-4 rounded-2xl border border-slate-200 flex gap-3 items-start">' +
+        (w.photo ? '<img src="' + w.photo + '" class="w-20 h-20 object-cover rounded-xl shrink-0 bg-slate-100" />' : '') +
+        '<div class="flex-1 space-y-1"><div class="flex items-center justify-between gap-2">' +
+        '<h4 class="font-bold text-base text-slate-900">' + escapeHTML(w.name) + '</h4>' +
+        '<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-900 text-white">Urgencia ' + w.urgency + '/5</span></div>' +
+        '<p class="text-xs text-slate-500">' + [w.brand, w.size ? 'Talla ' + w.size : '', w.price ? w.price + '€' : ''].filter(Boolean).map(escapeHTML).join(' · ') + '</p>' +
+        (w.notes ? '<p class="text-sm text-slate-700">' + escapeHTML(w.notes) + '</p>' : '') +
+        '<div class="flex flex-wrap gap-2 pt-2">' +
+        '<button type="button" onclick="buyWish('' + w.id + '')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-700 text-white">Ya la compré → Armario</button>' +
+        (w.link ? '<a href="' + escapeHTML(w.link) + '" target="_blank" rel="noopener" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800">Ver enlace</a>' : '') +
+        '<button type="button" onclick="deleteWish('' + w.id + '')" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-50 text-red-600">Borrar</button>' +
+        '</div></div></div>'
+      ).join('') : '<p class="text-center text-slate-400 py-8">No hay prendas en tu lista de deseos.</p>';
+    }
+
+    async function buyWish(id) {
+      const idx = state.wishes.findIndex(w => w.id === id);
+      if (idx === -1) return;
+      const w = state.wishes[idx];
+      const prefix = w.prefix || 'COM';
+      state.items.push({
+        id: makeId(),
+        code: generateNextCode(prefix),
+        prefix: prefix,
+        photo: w.photo || '',
+        brand: w.brand || '', size: w.size || '', color: '',
+        price: w.price || 0, notes: w.notes || w.name,
+        uses: 0, inTrastero: false, trasteroReason: '', createdAt: Date.now()
+      });
+      state.wishes.splice(idx, 1);
+      await persistState();
+      renderWishes();
+      alert('¡Prenda movida a tu Armario!');
+    }
+
+    async function deleteWish(id) {
+      state.wishes = state.wishes.filter(w => w.id !== id);
+      await persistState();
+      renderWishes();
+    }
+
+    // Perfil & Mannequin
+    function setPerfilSubtab(tab) {
+      perfilSubtab = tab;
+      ['cuerpo', 'reglas', 'stats'].forEach(t => {
+        const btn = document.getElementById('ptab-' + t);
+        const view = document.getElementById('view-perfil-' + t);
+        if (!btn || !view) return;
+        if (t === tab) {
+          btn.className = 'py-2.5 px-2 rounded-lg text-sm font-bold bg-slate-900 text-white shadow-sm transition';
+          view.classList.remove('hidden');
+        } else {
+          btn.className = 'py-2.5 px-2 rounded-lg text-sm font-semibold text-slate-500 transition';
+          view.classList.add('hidden');
+        }
+      });
+      if (tab === 'stats') renderCharts();
+    }
+
+    function selectBodyZone(zoneKey, label) {
+      selectedZone = zoneKey;
+      document.querySelectorAll('.body-zone').forEach(el => {
+        el.classList.toggle('active', el.dataset.zone === zoneKey);
+      });
+      document.getElementById('selected-zone-label').textContent = label;
+      document.getElementById('zone-input-title').textContent = 'Zona: ' + label;
+      document.getElementById('zone-measure-input').value = (state.profile.zones && state.profile.zones[zoneKey]) || '';
+    }
+
+    async function saveZoneMeasure() {
+      if (!state.profile.zones) state.profile.zones = {};
+      state.profile.zones[selectedZone] = document.getElementById('zone-measure-input').value.trim();
+      await persistState();
+    }
+
+    async function saveProfile() {
+      state.profile.height = document.getElementById('prof-height').value;
+      state.profile.weight = document.getElementById('prof-weight').value;
+      state.profile.build = document.getElementById('prof-build').value;
+      state.profile.proportions = document.getElementById('prof-proportions').value;
+      state.profile.rules = document.getElementById('prof-rules').value;
+      state.profile.fit = document.getElementById('prof-fit').value;
+      await persistState();
+    }
+
+    function loadProfileUI() {
+      const p = state.profile || {};
+      document.getElementById('prof-height').value = p.height || '';
+      document.getElementById('prof-weight').value = p.weight || '';
+      document.getElementById('prof-build').value = p.build || '';
+      document.getElementById('prof-proportions').value = p.proportions || '';
+      document.getElementById('prof-rules').value = p.rules || '';
+      document.getElementById('prof-fit').value = p.fit || '';
+      selectBodyZone(selectedZone, 'Hombros');
+    }
+
+    // Charts & Stats
+    function renderCharts() {
+      if (typeof Chart === 'undefined') return;
+      const active = state.items.filter(i => !i.inTrastero);
+      const catFilter = document.getElementById('stats-filter-cat')?.value || '';
+      const subset = catFilter ? active.filter(i => i.prefix === catFilter) : active;
+
+      const catMap = {};
+      active.forEach(i => {
+        const label = CATEGORIES.find(c => c.prefix === i.prefix)?.name || i.prefix;
+        catMap[label] = (catMap[label] || 0) + 1;
+      });
+
+      const colorMap = {};
+      subset.forEach(i => {
+        const c = i.color ? i.color.trim() : 'Sin especificar';
+        colorMap[c] = (colorMap[c] || 0) + 1;
+      });
+
+      const brandMap = {};
+      subset.forEach(i => {
+        const b = i.brand ? i.brand.trim() : 'Sin marca';
+        brandMap[b] = (brandMap[b] || 0) + 1;
+      });
+
+      const palette = ['#0f172a', '#475569', '#0284c7', '#059669', '#d97706', '#7c3aed', '#e11d48', '#94a3b8'];
+
+      ['cat', 'col', 'brand'].forEach(k => { if (charts[k]) charts[k].destroy(); });
+
+      charts.cat = new Chart(document.getElementById('chart-categories'), {
+        type: 'doughnut',
+        data: { labels: Object.keys(catMap), datasets: [{ data: Object.values(catMap), backgroundColor: palette }] },
+        options: { plugins: { legend: { position: 'bottom' } } }
+      });
+
+      charts.col = new Chart(document.getElementById('chart-colors'), {
+        type: 'pie',
+        data: { labels: Object.keys(colorMap), datasets: [{ data: Object.values(colorMap), backgroundColor: palette }] },
+        options: { plugins: { legend: { position: 'bottom' } } }
+      });
+
+      charts.brand = new Chart(document.getElementById('chart-brands'), {
+        type: 'bar',
+        data: { labels: Object.keys(brandMap), datasets: [{ label: 'Prendas', data: Object.values(brandMap), backgroundColor: '#18181b', borderRadius: 6 }] },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+      });
+
+      const totalValue = subset.reduce((acc, i) => acc + (i.price || 0), 0);
+      document.getElementById('stats-summary-boxes').innerHTML =
+        '<div class="p-3 rounded-xl bg-slate-100 text-center"><div class="text-lg font-bold">' + subset.length + '</div><div class="text-xs text-slate-500">Prendas</div></div>' +
+        '<div class="p-3 rounded-xl bg-slate-100 text-center"><div class="text-lg font-bold">' + totalValue.toFixed(0) + '€</div><div class="text-xs text-slate-500">Valor est.</div></div>' +
+        '<div class="p-3 rounded-xl bg-slate-100 text-center"><div class="text-lg font-bold">' + Object.keys(brandMap).length + '</div><div class="text-xs text-slate-500">Marcas</div></div>';
+    }
+
+    // Mis Outfits & Ranking
+    function toggleOutfitForm() {
+      document.getElementById('outfit-form').classList.toggle('hidden');
+    }
+
+    async function handleAddOutfit(e) {
+      e.preventDefault();
+      const rawCodes = document.getElementById('out-codes').value.toUpperCase();
+      const codes = rawCodes.split(',').map(s => s.trim()).filter(Boolean);
+      codes.forEach(c => {
+        const found = state.items.find(i => i.code.toUpperCase() === c);
+        if (found) found.uses = (found.uses || 0) + 1;
+      });
+      state.outfits.push({
+        id: makeId(),
+        date: new Date().toLocaleDateString('es-ES'),
+        codes: codes,
+        stars: parseInt(document.getElementById('out-stars').value, 10),
+        note: document.getElementById('out-note').value.trim(),
+        aiReview: document.getElementById('out-ai-review').value.trim(),
+        createdAt: Date.now()
+      });
+      await persistState();
+      e.target.reset();
+      toggleOutfitForm();
+      renderOutfits();
+    }
+
+    function renderOutfits() {
+      const sorted = [...state.outfits].sort((a, b) => b.stars - a.stars || b.createdAt - a.createdAt);
+      document.getElementById('outfits-ranking').innerHTML = sorted.length ? sorted.map((o, i) =>
+        '<details class="bg-white p-4 rounded-2xl border border-slate-200">' +
+        '<summary class="list-none flex items-center justify-between cursor-pointer"><div>' +
+        '<span class="text-xs font-extrabold px-2 py-0.5 rounded bg-slate-900 text-white mr-2">#' + (i + 1) + '</span>' +
+        '<span class="font-bold text-sm text-slate-900">Outfit del ' + escapeHTML(o.date) + '</span>' +
+        '<div class="text-xs text-slate-500 mt-1">' + (o.codes.map(escapeHTML).join(' · ') || 'Sin códigos') + '</div></div>' +
+        '<div class="text-amber-500 font-bold text-base">' + '★'.repeat(o.stars) + '☆'.repeat(5 - o.stars) + '</div></summary>' +
+        '<div class="mt-3 pt-3 border-t border-slate-100 space-y-2 text-sm">' +
+        (o.note ? '<p class="text-slate-800"><strong>Tu nota:</strong> ' + escapeHTML(o.note) + '</p>' : '') +
+        (o.aiReview ? '<p class="text-slate-600 bg-slate-50 p-2.5 rounded-xl"><strong>Valoración IA:</strong> ' + escapeHTML(o.aiReview) + '</p>' : '') +
+        '<button type="button" onclick="deleteOutfit('' + o.id + '')" class="text-xs text-red-600 font-semibold">Eliminar del ranking</button>' +
+        '</div></details>'
+      ).join('') : '<p class="text-center text-slate-400 py-8">Aún no has registrado ningún outfit.</p>';
+    }
+
+    async function deleteOutfit(id) {
+      state.outfits = state.outfits.filter(o => o.id !== id);
+      await persistState();
+      renderOutfits();
+    }
+
+    // Ajustes y Datos
+    async function saveApiKey() {
+      state.apiKey = document.getElementById('settings-api-key').value.trim();
+      await persistState();
+      const st = document.getElementById('api-key-status');
+      st.textContent = 'Clave de IA guardada correctamente en este dispositivo.';
+      st.classList.remove('hidden');
+    }
+
+    function exportBackupJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'armario-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click();
+    }
+
+    async function importBackupJSON(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      try {
+        const parsed = JSON.parse(text);
+        state = { ...state, ...parsed, profile: { ...state.profile, ...(parsed.profile || {}) } };
+        await persistState();
+        alert('Copia de seguridad restaurada con éxito.');
+        switchSection('armario');
+      } catch (err) {
+        alert('El archivo JSON no es válido.');
+      }
+    }
+
+    async function copySummaryForChat() {
+      const summary = buildWardrobeContext();
+      try {
+        await navigator.clipboard.writeText(summary);
+        alert('Resumen copiado al portapapeles. Ya puedes pegarlo en el chat.');
+      } catch (e) {
+        alert('No se pudo copiar automáticamente.');
+      }
+    }
+
+    // Boot
+    (async function init() {
+      try {
+        await loadState();
+      } catch (e) {}
+      initCategorySelects();
+      setArmarioSubtab('active');
+      setPerfilSubtab('cuerpo');
+      switchSection('armario');
+    })();
+  </script>
+</body>
+</html>
